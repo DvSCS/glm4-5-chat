@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Z.AI GLM Chat - Powered by Puter</title>
+    <script src="https://js.puter.com/v2/"></script>
+    
+    <style>
+        :root {
+            --bg-color: #131314;
+            --chat-bg: #1e1f20;
+            --user-msg: #2b2c2e;
+            --ai-msg: #1e1f20;
+            --text-color: #e3e3e3;
+            --accent-color: #4b92ff;
+            --border-color: #444746;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        header {
+            background-color: var(--chat-bg);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        h1 {
+            font-size: 1.2rem;
+            font-weight: 600;
+        }
+
+        select {
+            background-color: var(--user-msg);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            outline: none;
+            cursor: pointer;
+        }
+
+        #chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .message {
+            max-width: 80%;
+            padding: 14px 18px;
+            border-radius: 18px;
+            line-height: 1.5;
+            word-wrap: break-word;
+            white-space: pre-wrap;
+        }
+
+        .user-message {
+            background-color: var(--user-msg);
+            align-self: flex-end;
+            border-bottom-right-radius: 4px;
+        }
+
+        .ai-message {
+            background-color: var(--ai-msg);
+            align-self: flex-start;
+            border-bottom-left-radius: 4px;
+            border: 1px solid var(--border-color);
+        }
+
+        .reasoning-box {
+            font-style: italic;
+            color: #9aa0a6;
+            font-size: 0.9rem;
+            border-left: 3px solid var(--accent-color);
+            padding-left: 10px;
+            margin-bottom: 8px;
+        }
+
+        footer {
+            padding: 20px;
+            background-color: var(--bg-color);
+        }
+
+        .input-area {
+            max-width: 800px;
+            margin: 0 auto;
+            display: flex;
+            gap: 10px;
+            background-color: var(--chat-bg);
+            padding: 10px 15px;
+            border-radius: 24px;
+            border: 1px solid var(--border-color);
+        }
+
+        textarea {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: var(--text-color);
+            resize: none;
+            outline: none;
+            font-size: 1rem;
+            max-height: 150px;
+            height: 24px;
+        }
+
+        button {
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 0 20px;
+            border-radius: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        button:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Z.AI GLM Playground</h1>
+        <select id="model-select">
+            <option value="z-ai/glm-5.2">GLM 5.2 (Melhor Inteligência)</option>
+            <option value="z-ai/glm-5-turbo">GLM 5 Turbo (Super Rápido / Agentes)</option>
+            <option value="z-ai/glm-4.7-flash">GLM 4.7 Flash (Eficiente)</option>
+        </select>
+    </header>
+
+    <div id="chat-container">
+        <div class="message ai-message">Olá! Eu sou o assistente GLM da Z.AI integrado via Puter.js. Como posso te ajudar hoje?</div>
+    </div>
+
+    <footer>
+        <div class="input-area">
+            <textarea id="user-input" placeholder="Digite sua mensagem aqui..." rows="1"></textarea>
+            <button id="send-btn">Enviar</button>
+        </div>
+    </footer>
+
+    <script>
+        const chatContainer = document.getElementById('chat-container');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const modelSelect = document.getElementById('model-select');
+
+        // Ajustar altura do textarea conforme digita
+        userInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = (this.scrollHeight - 20) + 'px';
+        });
+
+        // Enviar com a tecla Enter (sem Shift)
+        userInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        sendBtn.addEventListener('click', sendMessage);
+
+        async function sendMessage() {
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            // Desabilitar interface durante o envio
+            userInput.value = '';
+            userInput.style.height = '24px';
+            userInput.disabled = true;
+            sendBtn.disabled = true;
+
+            // 1. Adicionar mensagem do usuário na tela
+            appendMessage(text, 'user-message');
+
+            // 2. Criar o container para a resposta da IA (Streaming)
+            const aiMessageElement = appendMessage('', 'ai-message');
+            
+            // Criar elementos internos para o raciocínio (Pensamento) e texto final
+            const reasoningDiv = document.createElement('div');
+            reasoningDiv.className = 'reasoning-box';
+            reasoningDiv.style.display = 'none'; // Oculto por padrão
+            
+            const textSpan = document.createElement('span');
+            
+            aiMessageElement.appendChild(reasoningDiv);
+            aiMessageElement.appendChild(textSpan);
+
+            try {
+                const selectedModel = modelSelect.value;
+
+                // Chamada oficial da API do Puter usando streaming conforme Exemplo 7 da documentação
+                const response = await puter.ai.chat(text, {
+                    model: selectedModel,
+                    stream: true
+                });
+
+                // Ler os fragmentos (tokens) em tempo real
+                for await (const part of response) {
+                    if (part?.reasoning) {
+                        // Se o modelo enviar "cadeia de raciocínio/pensamento" (como os modelos o1/R1)
+                        reasoningDiv.style.display = 'block';
+                        reasoningDiv.textContent += part.reasoning;
+                    } else if (part?.text) {
+                        // Texto final da resposta
+                        textSpan.textContent += part.text;
+                    }
+                    // Rolar o chat para baixo conforme o texto aparece
+                    chatContainer.scrollTop = chatContainer.scrollHeight;
+                }
+
+            } catch (error) {
+                console.error("Erro na API do Puter:", error);
+                textSpan.textContent = "Desculpe, ocorreu um erro ao processar sua solicitação.";
+            } finally {
+                // Reativar interface
+                userInput.disabled = false;
+                sendBtn.disabled = false;
+                userInput.focus();
+            }
+        }
+
+        function appendMessage(text, className) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${className}`;
+            messageDiv.textContent = text;
+            chatContainer.appendChild(messageDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            return messageDiv;
+        }
+    </script>
+</body>
+</html>
